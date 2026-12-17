@@ -8,7 +8,10 @@ import { SelectField, TextField } from "@/components/ui/field";
 import { Modal } from "@/components/ui/modal";
 import { MoneyInput } from "@/components/ui/money-input";
 import { SegmentedControl } from "@/components/ui/segmented-control";
-import { ApiError, post } from "@/lib/api";
+import { ApiError, patch, post } from "@/lib/api";
+import { invalidateMoney } from "@/lib/invalidate";
+import { useToast } from "@/components/ui/toast";
+import type { Transaction } from "@/lib/types";
 import { toISODate } from "@/lib/format";
 import { useCategories, useWallets } from "@/lib/queries";
 
@@ -32,8 +35,9 @@ type Values = z.infer<typeof schema>;
 
 const LAST_WALLET = "last-wallet";
 
-export function TransactionFormModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function TransactionFormModal({ open, onClose, editing }: { open: boolean; onClose: () => void; editing?: Transaction | null }) {
   const qc = useQueryClient();
+  const toast = useToast();
   const wallets = useWallets().data ?? [];
   const categories = useCategories().data ?? [];
 
@@ -44,24 +48,33 @@ export function TransactionFormModal({ open, onClose }: { open: boolean; onClose
   const type = watch("type");
   const cats = useMemo(() => categories.filter((c) => c.type === type), [categories, type]);
 
-  // Default pintar: tanggal hari ini, dompet terakhir dipakai.
+  // Default pintar: tanggal hari ini, dompet terakhir dipakai. Saat mengubah: isi dari transaksi.
   useEffect(() => {
     if (!open) return;
+    if (editing) {
+      reset({
+        type: editing.type, amount: String(Math.round(Number(editing.amount))), date: editing.date.slice(0, 10),
+        walletId: editing.walletId, toWalletId: editing.toWalletId ?? "", categoryId: editing.categoryId ?? "", note: editing.note ?? "",
+      });
+      return;
+    }
     const last = localStorage.getItem(LAST_WALLET);
     reset({ type: "EXPENSE", amount: "", date: toISODate(new Date()), note: "",
       walletId: wallets.find((w) => w.id === last)?.id ?? wallets[0]?.id ?? "" });
-  }, [open, wallets, reset]);
-
-  useEffect(() => { setValue("categoryId", ""); }, [type, setValue]);
+  }, [open, editing, wallets, reset]);
 
   const save = useMutation({
-    mutationFn: (v: Values) => post("/transactions", {
-      type: v.type, amount: v.amount, date: v.date, walletId: v.walletId, note: v.note || null,
-      ...(v.type === "TRANSFER" ? { toWalletId: v.toWalletId } : { categoryId: v.categoryId }),
-    }),
-    onSuccess: (_d, v) => {
-      localStorage.setItem(LAST_WALLET, v.walletId);
-      for (const k of ["transactions", "wallets", "summary", "by-category", "trend", "budgets"]) qc.invalidateQueries({ queryKey: [k] });
+    mutationFn: (v: Values) => {
+      const body = {
+        type: v.type, amount: v.amount, date: v.date, walletId: v.walletId, note: v.note || null,
+        ...(v.type === "TRANSFER" ? { toWalletId: v.toWalletId, categoryId: null } : { categoryId: v.categoryId, toWalletId: null }),
+      };
+      return editing ? patch(`/transactions/${editing.id}`, body) : post("/transactions", body);
+    },
+    onSuccess: async (_d, v) => {
+      if (!editing) localStorage.setItem(LAST_WALLET, v.walletId);
+      await invalidateMoney(qc);
+      toast(editing ? "Transaksi diperbarui." : "Transaksi disimpan.");
       onClose();
     },
     onError: (e) => {
@@ -71,10 +84,10 @@ export function TransactionFormModal({ open, onClose }: { open: boolean; onClose
   });
 
   return (
-    <Modal open={open} onClose={onClose} title="Tambah transaksi">
+    <Modal open={open} onClose={onClose} title={editing ? "Ubah transaksi" : "Tambah transaksi"}>
       <form onSubmit={handleSubmit((v) => save.mutate(v))} className="flex flex-col gap-4" noValidate>
         <Controller control={control} name="type" render={({ field }) => (
-          <SegmentedControl label="Tipe transaksi" value={field.value} onChange={field.onChange} options={[
+          <SegmentedControl label="Tipe transaksi" value={field.value} onChange={(v) => { field.onChange(v); setValue("categoryId", ""); }} options={[
             { value: "EXPENSE", label: "Pengeluaran", active: "bg-white text-expense-600" },
             { value: "INCOME", label: "Pemasukan", active: "bg-white text-income-700" },
             { value: "TRANSFER", label: "Transfer", active: "bg-white text-transfer-600" },

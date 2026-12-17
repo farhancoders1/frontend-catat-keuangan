@@ -17,7 +17,8 @@ Jalankan juga backend (repo `backend-catat-keuangan`) di port 4000. Untuk API di
 | `npm run dev` | Dev server |
 | `npm run build` | Cek tipe + build produksi |
 | `npm run typecheck` | Cek tipe |
-| `npm test` | Tes (Vitest) |
+| `npm test` | Tes unit (Vitest) |
+| `npm run e2e` | Tes end-to-end (Playwright), lihat bawah |
 
 ## Struktur
 
@@ -33,8 +34,19 @@ src/
 
 Token desain (warna, bayangan, font) ada di `src/index.css` blok `@theme`.
 
+## Tes end-to-end (Playwright)
+
+Menjalankan aplikasi sungguhan (frontend + backend + PostgreSQL) di browser Edge/Chrome yang sudah terpasang.
+
+```bash
+# butuh: repo backend di ../backend (atau E2E_BACKEND_DIR) dan satu database PostgreSQL KHUSUS tes
+E2E_DATABASE_URL="postgresql://postgres:postgres@localhost:5432/catat_e2e" npm run e2e
+```
+
+- Nama database wajib mengandung `e2e` atau `test`. **Semua datanya dikosongkan** setiap run.
+- Port yang dipakai: API 4010, web 5180. Ganti browser dengan `E2E_BROWSER=chrome`.
+- Cakupan: autentikasi (termasuk reset password), dompet, kategori, transaksi (tambah/ubah/hapus/urungkan/filter), dashboard, anggaran, laporan, impor/ekspor, pengaturan, dan tampilan mobile.
+
 ## Status
 
-Sudah: login/daftar, sesi via refresh cookie, dashboard (ringkasan, donat, tren, anggaran, transaksi terbaru), daftar transaksi + cari/filter tipe, quick add transaksi, dompet.
-
-Menyusul: form anggaran, kelola kategori, halaman laporan, impor/ekspor, pengaturan profil, mode gelap, lupa password.
+Semua fitur MVP di [docs/PRD.md](./docs/PRD.md) (F1–F7) sudah tersedia. Belum: mode gelap, transaksi berulang, PWA, laporan PDF (fitur "Should/Could Have").

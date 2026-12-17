@@ -9,6 +9,7 @@ interface AuthState {
   login: (email: string, password: string) => Promise<void>;
   register: (name: string, email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
+  refreshUser: () => Promise<void>;
 }
 
 const Ctx = createContext<AuthState | null>(null);
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     user, loading,
     login: async (email, password) => apply(await post("/auth/login", { email, password })),
     register: async (name, email, password) => apply(await post("/auth/register", { name, email, password })),
+    refreshUser: async () => setUser((await get<{ data: User }>("/me")).data),
     logout: async () => {
       await post("/auth/logout").catch(() => undefined);
       setAccessToken(null); setUser(null); qc.clear();

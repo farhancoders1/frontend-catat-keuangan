@@ -1,6 +1,8 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { post } from "@/lib/api";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -48,6 +50,7 @@ export function LoginPage() {
         {errors.root && <p role="alert" className="rounded-lg bg-expense-50 p-3 text-sm text-expense-700">{errors.root.message}</p>}
         <TextField label="Email" type="email" autoComplete="email" required error={errors.email?.message} {...register("email")} />
         <TextField label="Password" type="password" autoComplete="current-password" required error={errors.password?.message} {...register("password")} />
+        <Link to="/forgot-password" className={`${linkCls} -mt-2 self-end text-sm`}>Lupa password?</Link>
         <Button type="submit" size="lg" loading={isSubmitting}>Masuk</Button>
       </form>
     </AuthLayout>
@@ -77,6 +80,49 @@ export function RegisterPage() {
         <TextField label="Password" type="password" autoComplete="new-password" required hint="Minimal 8 karakter" error={errors.password?.message} {...register("password")} />
         <Button type="submit" size="lg" loading={isSubmitting}>Daftar</Button>
       </form>
+    </AuthLayout>
+  );
+}
+
+export function ForgotPasswordPage() {
+  const [sent, setSent] = useState(false);
+  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<{ email: string }>({ resolver: zodResolver(z.object({ email: z.string().email("Email tidak valid") })) });
+  return (
+    <AuthLayout title="Lupa password" footer={<Link to="/login" className={linkCls}>Kembali ke halaman masuk</Link>}>
+      {sent ? (
+        <p role="status" className="text-sm text-slate-600">Jika email terdaftar, tautan untuk mengatur ulang password sudah dikirim. Periksa kotak masuk Anda.</p>
+      ) : (
+        <form noValidate className="flex flex-col gap-4" onSubmit={handleSubmit(async (v) => { await post("/auth/forgot-password", v).catch(() => undefined); setSent(true); })}>
+          <p className="text-sm text-slate-600">Masukkan email akun Anda. Kami kirim tautan untuk membuat password baru.</p>
+          <TextField label="Email" type="email" autoComplete="email" required error={errors.email?.message} {...register("email")} />
+          <Button type="submit" size="lg" loading={isSubmitting}>Kirim tautan</Button>
+        </form>
+      )}
+    </AuthLayout>
+  );
+}
+
+const resetSchema = z.object({ password: z.string().min(8, "Password minimal 8 karakter"), confirm: z.string() })
+  .refine((v) => v.password === v.confirm, { path: ["confirm"], message: "Konfirmasi password tidak sama" });
+
+export function ResetPasswordPage() {
+  const [params] = useSearchParams();
+  const token = params.get("token") ?? "";
+  const nav = useNavigate();
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<z.infer<typeof resetSchema>>({ resolver: zodResolver(resetSchema) });
+  return (
+    <AuthLayout title="Password baru" footer={<Link to="/login" className={linkCls}>Kembali ke halaman masuk</Link>}>
+      {!token ? <p role="alert" className="text-sm text-danger-600">Tautan tidak valid. Minta tautan baru dari halaman Lupa password.</p> : (
+        <form noValidate className="flex flex-col gap-4" onSubmit={handleSubmit(async (v) => {
+          try { await post("/auth/reset-password", { token, password: v.password }); nav("/login", { replace: true }); }
+          catch (e) { setError("root", { message: e instanceof ApiError ? e.message : "Gagal mengatur ulang password." }); }
+        })}>
+          {errors.root && <p role="alert" className="rounded-lg bg-expense-50 p-3 text-sm text-expense-700">{errors.root.message}</p>}
+          <TextField label="Password baru" type="password" autoComplete="new-password" required hint="Minimal 8 karakter" error={errors.password?.message} {...register("password")} />
+          <TextField label="Ulangi password baru" type="password" autoComplete="new-password" required error={errors.confirm?.message} {...register("confirm")} />
+          <Button type="submit" size="lg" loading={isSubmitting}>Simpan password</Button>
+        </form>
+      )}
     </AuthLayout>
   );
 }

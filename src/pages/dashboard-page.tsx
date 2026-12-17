@@ -1,4 +1,6 @@
-import { endOfMonth, startOfMonth } from "date-fns";
+import { useState } from "react";
+import { PeriodPicker } from "@/components/ui/period-picker";
+import { makePeriod, trendInterval } from "@/lib/period";
 import { Link } from "react-router-dom";
 import { Cell, Pie, PieChart, ResponsiveContainer, Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from "recharts";
 import { PageHeader } from "@/components/layout/page-header";
@@ -11,23 +13,24 @@ import { StatCard } from "@/components/ui/stat-card";
 import { TransactionItem } from "@/features/transactions/transaction-item";
 import { useQuickAdd } from "@/features/transactions/quick-add";
 import { Button } from "@/components/ui/button";
-import { formatCompact, formatMonth, formatRupiah, toISODate } from "@/lib/format";
+import { parseISO } from "date-fns";
+import { formatCompact, formatDate, formatMonth, formatRupiah } from "@/lib/format";
 import { useBudgets, useByCategory, useSummary, useTransactions, useTrend, useWallets } from "@/lib/queries";
 import { Receipt } from "lucide-react";
 
 const statusBadge = { SAFE: ["success", "Aman"], WARNING: ["warning", "Hampir habis"], OVER: ["danger", "Melebihi"] } as const;
 
 export function DashboardPage() {
-  const now = new Date();
-  const from = toISODate(startOfMonth(now));
-  const to = toISODate(endOfMonth(now));
+  const [period, setPeriod] = useState(() => makePeriod("this-month"));
+  const { from, to } = period;
+  const interval = trendInterval(period);
   const quick = useQuickAdd();
 
   const wallets = useWallets();
   const summary = useSummary(from, to);
   const byCat = useByCategory(from, to);
-  const trend = useTrend(from, to);
-  const budgets = useBudgets(from.slice(0, 7));
+  const trend = useTrend(from, to, interval);
+  const budgets = useBudgets(to.slice(0, 7));
   const recent = useTransactions({ page: 1, limit: 5 });
 
   const totalBalance = (wallets.data ?? []).reduce((s, w) => s + Number(w.balance), 0);
@@ -35,7 +38,7 @@ export function DashboardPage() {
 
   return (
     <>
-      <PageHeader title="Dashboard" description={formatMonth(now)} />
+      <PageHeader title="Dashboard" description={`${formatDate(from)} – ${formatDate(to)}`} action={<PeriodPicker value={period} onChange={setPeriod} />} />
       {wallets.data?.length === 0 && (
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-100 bg-primary-50 p-4 text-sm">
           <span>Selamat datang! Mulai dengan membuat dompet pertama (mis. Tunai atau rekening bank).</span>
@@ -83,11 +86,11 @@ export function DashboardPage() {
         </Card>
 
         <Card>
-          <CardTitle>Tren harian</CardTitle>
+          <CardTitle>Tren {interval === "day" ? "harian" : "bulanan"}</CardTitle>
           {trend.data && trend.data.length > 0 ? (
             <div className="mt-4 h-52" role="img" aria-label="Grafik batang pemasukan dan pengeluaran harian">
               <ResponsiveContainer>
-                <BarChart data={trend.data.map((p) => ({ tgl: p.date.slice(8), Pemasukan: Number(p.income), Pengeluaran: Number(p.expense) }))}>
+                <BarChart data={trend.data.map((p) => ({ tgl: interval === "day" ? p.date.slice(8) : p.date.slice(0, 7), Pemasukan: Number(p.income), Pengeluaran: Number(p.expense) }))}>
                   <CartesianGrid stroke="#e2e8f0" vertical={false} />
                   <XAxis dataKey="tgl" tick={{ fontSize: 12, fill: "#64748b" }} />
                   <YAxis tickFormatter={(v) => formatCompact(Number(v))} tick={{ fontSize: 12, fill: "#64748b" }} width={64} />
@@ -102,7 +105,7 @@ export function DashboardPage() {
 
         <Card>
           <div className="flex items-center justify-between">
-            <CardTitle>Anggaran</CardTitle>
+            <CardTitle>Anggaran {formatMonth(parseISO(to))}</CardTitle>
             <Link to="/budgets" className="text-sm font-medium text-primary-600 hover:underline">Kelola</Link>
           </div>
           {budgets.data && budgets.data.length > 0 ? (
